@@ -26,6 +26,6 @@ export function maintenanceSourceLabel(record) {
   return {
     'In-House Repair': 'In-House Repair',
     'External Shop': 'Sent to External Shop',
-    'Scheduled Maintenance': 'Maintenance Schedule',
+    'Scheduled Maintenance': 'Scheduled Service',
   }[maintenanceSourceBucket(record)];
 }

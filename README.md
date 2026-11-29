@@ -61,7 +61,7 @@ These boundaries keep the system focused on **availability + maintenance**, whic
 | Auth | Laravel Sanctum ^4.3 (bearer tokens) |
 | Database | **MySQL 8** (`barangay_vms_db`); automated tests use in-memory SQLite |
 | REPL | Laravel Tinker |
-| Cloud storage | Flysystem AWS S3 driver → Supabase Storage (S3-compatible), for private uploads and short-lived download links |
+| File storage | Laravel `local` disk (`storage/app/private`); files are served only through five-minute signed `/api/files/{id}` links. No cloud storage |
 | Testing | PHPUnit ^12.5 |
 
 ### Frontend — `frontend-spa/`
@@ -339,9 +339,9 @@ Each teammate runs their own MySQL; the database content is never committed. `ph
 
 Account emails use **Gmail SMTP**: set `MAIL_MAILER=smtp`, `MAIL_HOST=smtp.gmail.com`, `MAIL_PORT=587`, `MAIL_USERNAME`, `MAIL_PASSWORD` (a Google App Password), `MAIL_FROM_ADDRESS` and `APP_NAME` in `.env`. With `MAIL_MAILER=log` emails are only written to `storage/logs/laravel.log`.
 
-Uploads use a **private Supabase bucket** configured by `SUPABASE_PRIVATE_BUCKET` and the `SUPABASE_*` credentials. The bucket must have public access disabled. Without a working private bucket, uploads fall back to `storage/app/private`; use persistent storage for this directory in deployment. Authorized API responses issue five-minute signed links, and the frontend renews links through an authenticated endpoint when opening saved files.
+Uploads (vehicle photos, documents, repair evidence) are stored on the server's **private local disk**, `storage/app/private` (the `local` disk in `config/filesystems.php`), and tracked in the `managed_files` table. No cloud storage is used and no storage credentials are needed. Authorized API responses issue five-minute signed `/api/files/{id}` links, and the frontend renews them through the authenticated `/api/files/refresh` endpoint when opening saved files. Put `storage/app/private` on persistent storage in deployment and include it in backups.
 
-For existing installations, run the new migration, then inventory old uploads with `php artisan media:privatize`. Add `--apply` to copy and verify referenced public files before revoking their public copies. `--include-cloud` explicitly includes the legacy `SUPABASE_BUCKET`/`SUPABASE_URL` location. Original database references remain valid through the managed-file mapping. Test the private bucket, migration, downloads, deletion, and backup/restoration on the target deployment before acceptance.
+Test uploads, downloads, deletion, and backup/restoration of `storage/app/private` on the target deployment before acceptance.
 
 ### 2. Frontend (`frontend-spa/`)
 ```bash
@@ -362,6 +362,10 @@ VITE_API_BASE_URL=http://127.0.0.1:8001/api
 | Maintenance Personnel | `maintenance@barangay.gov` | `maintenance123` |
 | Maintenance Personnel | `maintenance2@barangay.gov` | `maintenance123` |
 | Maintenance Personnel | `maintenance3@barangay.gov` | `maintenance123` |
+| Super Admin (Cebu City only) | `cebu.superadmin@barangay.gov` | `superadmin123` |
+| Super Admin (Mandaue City only) | `mandaue.superadmin@barangay.gov` | `superadmin123` |
+
+City Super Admins are scoped to their city: the Cebu City one sees only Cebu City's 80 barangays and their accounts, the Mandaue one only Mandaue's 27, and the API refuses (403) any attempt to add an Admin to, or manage, a barangay or account in another city. A Super Admin with no city (`superadmin@barangay.gov` / `superadmin123`) still manages every served city.
 
 > ⚠️ These are **development** credentials — change them before any real deployment.
 
@@ -429,9 +433,9 @@ Planned deployment topology (deferred):
 - **Frontend:** Vercel (Vite static build).
 - **Backend:** Render (Docker; PHP 8.4 image).
 - **Database:** MySQL 8 (the development database is `barangay_vms_db`); the production host and engine are not decided yet, so verify migrations on the target engine before deploying. Seed fresh via the seeders.
-- **Storage:** Supabase Storage for photos/attachments.
+- **Storage:** the backend's private local disk (`storage/app/private`) on a persistent volume, for photos and attachments.
 
-Set production env values (`APP_ENV=production`, `APP_DEBUG=false`, database credentials, `SUPABASE_*`, and the SPA's `VITE_API_BASE_URL`) accordingly.
+Set production env values (`APP_ENV=production`, `APP_DEBUG=false`, database credentials, mail settings, and the SPA's `VITE_API_BASE_URL`) accordingly.
 
 ---
 

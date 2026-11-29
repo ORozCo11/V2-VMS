@@ -223,6 +223,59 @@ function SettingsTab({ user, setNotice }) {
   );
 }
 
+const PERIOD_ICONS = { morning: '🌅', noon: '☀️', afternoon: '🌤️', late_afternoon: '🌇', evening: '🌆', night: '🌙' };
+
+/**
+ * Dashboard banner. The greeting comes from GET /greeting: a random message for the current part of the day (Manila
+ * time). It is fetched again exactly when that part of the day changes (next_change_at), so it always matches the clock.
+ * The same response carries the account's location (Philippines › province › city) and facts about its city.
+ */
+function WelcomeBanner({ description }) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    let timer;
+    const load = () => api.get('/greeting').then(({ data: next }) => {
+      if (!alive) return;
+      setData(next);
+      const wait = Math.max(new Date(next.next_change_at).getTime() - Date.now(), 0) + 1000;
+      timer = setTimeout(load, Math.min(wait, 6 * 60 * 60 * 1000));
+    }).catch(() => { if (alive) timer = setTimeout(load, 60 * 1000); });
+    load();
+    return () => { alive = false; clearTimeout(timer); };
+  }, []);
+
+  const loc = data?.location;
+  const crumbs = [loc?.country ?? 'Philippines', loc?.province, loc?.city].filter(Boolean);
+  const meta = loc ? [
+    loc.psgc_code && ['PSGC', loc.psgc_code],
+    loc.region && ['Region', [loc.region.label, loc.region.name].filter(Boolean).join(' · ')],
+    ['Barangays', loc.barangays],
+    ['With an active Admin', `${loc.barangays_live} of ${loc.barangays}`],
+    ['Active accounts', loc.active_accounts],
+  ].filter(Boolean) : [];
+
+  return (
+    <div className="page-heading-row focus-branded-heading sa-welcome">
+      <div className="page-heading-text">
+        <nav className="sa-welcome-crumbs" aria-label="Location">
+          <ol>{crumbs.map((crumb, i) => <li key={crumb} aria-current={i === crumbs.length - 1 ? 'location' : undefined}>{crumb}</li>)}</ol>
+        </nav>
+        <p className="sa-welcome-greeting" aria-live="polite">
+          {data ? <><span aria-hidden="true">{PERIOD_ICONS[data.period] ?? '👋'}</span> {data.greeting}</> : ' '}
+        </p>
+        <h1>Welcome to VMS Admin! <span className="sa-welcome-place">{loc?.city ?? 'All Cities'} Dashboard</span></h1>
+        <p>{description}</p>
+        {meta.length > 0 && (
+          <dl className="sa-welcome-meta">
+            {meta.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          </dl>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function SuperAdminWorkspace() {
   const { user, logout } = useContext(AuthContext);
   const shellRef = useRef(null);
@@ -532,12 +585,14 @@ export default function SuperAdminWorkspace() {
         {mobileNavOpen && <div className="mobile-nav-backdrop" onClick={() => setMobileNavOpen(false)} aria-hidden="true" />}
 
         <section className="content-area">
-          <div className={`page-heading-row${activeTab === 'dashboard' ? ' focus-branded-heading' : ''}`}>
-            <div className="page-heading-text">
-              <h1>{!validRoute ? 'Page not found' : TABS.find(([k]) => k === activeTab)?.[1] ?? 'My Settings'}</h1>
-              <p>{!validRoute ? 'This Super Admin page does not exist.' : TAB_DESCRIPTIONS[activeTab] ?? TAB_DESCRIPTIONS.settings}</p>
+          {validRoute && activeTab === 'dashboard' ? <WelcomeBanner description={TAB_DESCRIPTIONS.dashboard} /> : (
+            <div className="page-heading-row">
+              <div className="page-heading-text">
+                <h1>{!validRoute ? 'Page not found' : TABS.find(([k]) => k === activeTab)?.[1] ?? 'My Settings'}</h1>
+                <p>{!validRoute ? 'This Super Admin page does not exist.' : TAB_DESCRIPTIONS[activeTab] ?? TAB_DESCRIPTIONS.settings}</p>
+              </div>
             </div>
-          </div>
+          )}
 
           {notice && (
             <div className={`toast-notice ${notice.type}`} role="alert">

@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\Schema;
  * One-off cleanup (local/testing only): permanently deletes the Paknaan and Ticad (Pob.) barangays
  * together with their users, vehicles, tickets, schedules, records, notifications and logs.
  * Only barangays OUTSIDE Cebu City are touched; Guadalupe and accounts with no barangay are kept.
+ * The barangay row itself is kept when it belongs to a served city (e.g. Paknaan, Mandaue City).
  *
  *   php artisan db:seed --class=RemoveOutOfScopeBarangaysSeeder
  */
@@ -64,7 +65,9 @@ class RemoveOutOfScopeBarangaysSeeder extends Seeder
                 DB::table('personal_access_tokens')->where('tokenable_type', 'like', '%User')->whereIn('tokenable_id', $userIds)->delete();
             }
             DB::table('users')->whereIn('id', $userIds)->delete();
-            DB::table('barangays')->whereIn('id', $barangayIds)->delete();
+            // A barangay of a served city (Paknaan is in Mandaue City) keeps its official PSGC row; only its seeded data goes.
+            $servedCityIds = DB::table('cities')->whereIn('code', MunicipalityScopeSeeder::CITY_CODES)->pluck('id');
+            DB::table('barangays')->whereIn('id', $barangayIds)->whereNotIn('city_id', $servedCityIds)->delete();
         });
         Schema::enableForeignKeyConstraints();
 

@@ -73,6 +73,8 @@ class AuthController extends Controller
                 'must_change_password' => (bool) $user->must_change_password,
                 'roles' => $user->allRoles(), // Every hat this account may wear
                 'abilities' => $user->getAbilities(), // Phase B2 — what the frontend gates on
+                'city_name' => ($user->city ?? $user->barangay?->city)?->name,
+                'province_name' => ($user->city ?? $user->barangay?->city)?->province?->name,
             ]
         ], 200);
     }
@@ -297,9 +299,14 @@ class AuthController extends Controller
         $periodMessages = $messages[$period];
         $greeting = $periodMessages[random_int(0, count($periodMessages) - 1)];
 
+        // When the period above next changes, so the client can fetch a fresh greeting right at that moment.
+        $nextHour = collect([5, 12, 13, 15, 18, 22])->first(fn ($h) => $h > $hour);
+        $nextChange = $nextHour === null ? $now->copy()->addDay()->setTime(5, 0) : $now->copy()->setTime($nextHour, 0);
+
         return response()->json([
             'greeting' => $greeting,
             'period' => $period,
+            'next_change_at' => $nextChange->toIso8601String(),
             'role_label' => $roleLabel,
             'timezone' => $timezone,
             'generated_at' => $now->toIso8601String(),
@@ -309,7 +316,36 @@ class AuthController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
             ],
+            'location' => $this->locationMetadata($user),
         ]);
+    }
+
+    /**
+     * Where the account belongs (Philippines › region › province › city) and a few facts about that city, for the
+     * dashboard banner. An account with no city (the platform Super Admin) gets the totals of every served city.
+     */
+    private function locationMetadata(User $user): array
+    {
+        $city = ($user->city ?? $user->barangay?->city)?->loadMissing('province');
+        $barangayIds = Barangay::when($city, fn ($q) => $q->where('city_id', $city->id))->pluck('id');
+
+        $region = null;
+        if ($city?->code) {
+            $regions = json_decode(file_get_contents(database_path('data/psgc-regions.json')), true) ?: [];
+            $region = collect($regions)->first(fn ($r) => substr($r['code'], 0, 2) === substr($city->code, 0, 2));
+        }
+
+        return [
+            'country' => 'Philippines',
+            'region' => $region ? ['name' => $region['name'], 'label' => $region['regionName'] ?? null] : null,
+            'province' => $city?->province?->name,
+            'city' => $city?->name,
+            'psgc_code' => $city?->code,
+            'barangays' => $barangayIds->count(),
+            'barangays_live' => User::whereIn('barangay_id', $barangayIds)->havingRole('Admin')->where('is_active', true)
+                ->distinct()->count('barangay_id'),
+            'active_accounts' => User::whereIn('barangay_id', $barangayIds)->where('is_active', true)->count(),
+        ];
     }
 
     /**

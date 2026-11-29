@@ -17,9 +17,9 @@ class PhilippineBarangaySeeder extends Seeder
         $count = 0;
 
         foreach ($catalog as $cityCode => $entries) {
-            // This instance serves one municipality, so only its barangays are loaded (the other ~42,000 were loaded and then
+            // Only the served cities' barangays are loaded (the other ~42,000 were loaded and then
             // deleted again by MunicipalityScopeSeeder, which made a fresh seed take about two minutes).
-            if ($cityCode !== MunicipalityScopeSeeder::CITY_CODE) {
+            if (!in_array((string) $cityCode, MunicipalityScopeSeeder::CITY_CODES, true)) {
                 continue;
             }
             $city = $cities->get($cityCode);

@@ -345,3 +345,22 @@ html:root[data-theme] .superadmin-shell .sa-toolbar .local-search-input { width:
 .superadmin-shell .sa-applicant-document figcaption { margin-bottom:8px; color:var(--sa-muted); font-size:12px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; }
 .superadmin-shell .sa-applicant-document img { display:block; width:100%; max-height:320px; object-fit:contain; border-radius:6px; background:#f1f5f9; }
 .superadmin-shell .sa-notice-warn { margin:0; padding:10px 12px; border:1px solid #d97706; border-radius:8px; background:rgba(217,119,6,.12); color:var(--sa-text,inherit); font-size:14px; line-height:1.5; }
+
+/* Dashboard welcome banner: breadcrumb, time-of-day greeting from /greeting, and the city's metadata. */
+html:root[data-theme] .superadmin-shell .page-heading-row.focus-branded-heading.sa-welcome { position:relative; overflow:hidden; display:block; padding:26px 28px; border-color:#173b7a; background:radial-gradient(circle at 92% 10%, rgba(96,165,250,.35), transparent 42%), linear-gradient(135deg, #173b7a 0%, #1e4fa3 60%, #2563eb 100%); }
+.superadmin-shell .sa-welcome .page-heading-text { position:relative; display:grid; gap:6px; }
+.superadmin-shell .sa-welcome-crumbs ol { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0; padding:0; list-style:none; font-size:12px; font-weight:600; letter-spacing:.02em; color:#bfdbfe; }
+.superadmin-shell .sa-welcome-crumbs li + li::before { content:'›'; margin-right:6px; color:#93c5fd; }
+.superadmin-shell .sa-welcome-crumbs li[aria-current] { color:#fff; }
+html:root[data-theme] .superadmin-shell .page-heading-row.sa-welcome .sa-welcome-greeting { margin:4px 0 0; font-size:15px; font-weight:600; color:#fde68a; }
+html:root[data-theme] .superadmin-shell .sa-welcome .page-heading-text h1 { margin:0; color:#fff; font-size:28px; line-height:1.25; }
+.superadmin-shell .sa-welcome-place { display:block; font-size:18px; font-weight:600; color:#dbeafe; }
+.superadmin-shell .sa-welcome-meta { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0 0; }
+.superadmin-shell .sa-welcome-meta div { display:flex; gap:6px; align-items:baseline; padding:6px 10px; border:1px solid rgba(255,255,255,.22); border-radius:999px; background:rgba(255,255,255,.1); font-size:12px; }
+.superadmin-shell .sa-welcome-meta dt { color:#bfdbfe; }
+.superadmin-shell .sa-welcome-meta dd { margin:0; color:#fff; font-weight:700; }
+@media (max-width: 640px) {
+  html:root[data-theme] .superadmin-shell .page-heading-row.focus-branded-heading.sa-welcome { padding:20px 16px; }
+  html:root[data-theme] .superadmin-shell .sa-welcome .page-heading-text h1 { font-size:22px; }
+  .superadmin-shell .sa-welcome-place { font-size:16px; }
+}

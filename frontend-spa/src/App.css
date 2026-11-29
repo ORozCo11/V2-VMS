@@ -10528,34 +10528,6 @@ button.btn-view-action svg {
   width: 100%;
 }
 
-/* Google-style Map / Satellite base-layer switch, floating top-left over
-   the map. Sits above Leaflet tiles/panes via z-index. */
-.location-density-basemap-toggle {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  z-index: 1000;
-  display: inline-flex;
-  gap: 2px;
-  padding: 3px;
-  background: rgba(255, 255, 255, 0.94);
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: 9px;
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
-  backdrop-filter: blur(2px);
-}
-.location-density-basemap-toggle button {
-  border: none;
-  background: transparent;
-  padding: 6px 14px;
-  border-radius: 7px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: #334155;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-.location-density-basemap-toggle button:hover { background: rgba(37, 99, 235, 0.1); }
 .leaflet-tooltip.boundary-reference-label {
   padding: 8px 14px;
   border: 2px solid #eab308;
@@ -10585,11 +10557,6 @@ button.btn-view-action svg {
 @media (max-width: 700px) {
   .boundary-map-details { top: auto; bottom: 86px; left: 12px; right: auto; width: 220px; max-width: calc(100% - 24px); }
 }
-.location-density-basemap-toggle button.is-active {
-  background: #2563eb;
-  color: #ffffff;
-}
-
 .location-density-hub-icon {
   background: transparent;
   border: 0;
@@ -17851,3 +17818,9 @@ html .icon-btn.readiness-icon-btn { background: #16a34a; border-color: #16a34a; 
 html .icon-btn.readiness-icon-btn:hover { background: #15803d; border-color: #15803d; }
 html .table-shell .icon-btn.readiness-icon-btn, html .row-actions .icon-btn.readiness-icon-btn, html button.icon-btn.readiness-icon-btn { background: #16a34a !important; border-color: #16a34a !important; color: #ffffff !important; }
 html .table-shell .icon-btn.readiness-icon-btn:hover, html .row-actions .icon-btn.readiness-icon-btn:hover, html button.icon-btn.readiness-icon-btn:hover { background: #15803d !important; border-color: #15803d !important; }
+
+/* File type and size limits shown under every upload control. */
+.upload-limit-hint { display: block; margin-top: 6px; font-size: .72rem; color: var(--text-muted, #64748b); text-align: center; }
+.file-cabinet-drop small.file-cabinet-limits { display: block; font-weight: 600; }
+.vehicle-profile-photo .upload-limit-hint { position: absolute; left: 10px; bottom: 14px; margin: 0; padding: 2px 8px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: #334155; }
+.profile-avatar-control .upload-limit-hint { max-width: 120px; }

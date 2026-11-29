@@ -155,12 +155,13 @@ class ConvertDueSchedulesToTickets extends Command
                 ? User::where('barangay_id', $vehicle->barangay_id)->havingRole('Admin')->where('is_active', true)->orderBy('id')->first()
                 : null;
             $direct = $mechanic !== null && $admin !== null;
+            $dueLabel = \Illuminate\Support\Carbon::parse($schedule->scheduled_date)->format('M j, Y');
 
             $ticket = MaintenanceTicket::create([
                 'vehicle_id' => $vehicle->vehicle_id,
                 'created_by' => $custodian->id,
                 'ticket_title' => $ticketTitle,
-                'ticket_description' => ($direct ? "Created from the approved Scheduled Service #{$schedule->schedule_id}, due {$schedule->scheduled_date}." : "Auto-proposed from Maintenance Schedule #{$schedule->schedule_id}, due {$schedule->scheduled_date}.")
+                'ticket_description' => ($direct ? "Created from the approved Scheduled Service #{$schedule->schedule_id}, due {$dueLabel}." : "Auto-proposed from Maintenance Schedule #{$schedule->schedule_id}, due {$dueLabel}.")
                     . ($schedule->notes ? " Notes: {$schedule->notes}" : ''),
                 'priority' => $this->priorityFor($schedule->maintenance_type),
                 'status' => $direct ? 'Active' : 'Pending Approval',

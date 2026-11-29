@@ -81,10 +81,10 @@ export default function BoundaryReviewModal({ barangay, onClose, onConfirm, onDi
       <div className="modal-body">
         <p className="muted">{barangay.city_name} · PSGC {barangay.psgc_code ?? 'not assigned'}. Imported outlines are reference data. Confirm a boundary after checking an LGU-approved map or survey.</p>
         {polygons.length > 0 && <div style={{ height: 280, margin: '12px 0' }}><MapContainer key={JSON.stringify(geometry)} bounds={polygons.flat(2)} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
-          <TileLayer attribution="&copy; OpenStreetMap contributors" url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          <TileLayer attribution="Tiles &copy; Esri — Source: Esri, HERE, Garmin, OpenStreetMap contributors" url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}" maxZoom={19} />
           {polygons.map((polygon, index) => <Polygon key={index} positions={polygon} pathOptions={{ color: '#d97706', fillOpacity: 0.15 }} />)}
         </MapContainer></div>}
-        <FileCabinet name="boundary_geojson" title="Replacement boundary" accept=".json,.geojson" files={files} onChange={changeFile} />
+        <FileCabinet name="boundary_geojson" title="Replacement boundary" accept=".json,.geojson" maxMb={5} files={files} onChange={changeFile} />
         <label>Source document or URL<input value={source} maxLength={200} onChange={(event) => setSource(event.target.value)} placeholder="LGU-approved boundary map or survey reference" /></label>
         <p className="muted">Upload one WGS84 GeoJSON Polygon, MultiPolygon, or single-feature file. Saving stages a replacement; confirmation applies it to existing accounts and future registrations and marks it as reviewed against the named source.</p>
         {candidateIsReference && <p className="notice info">This candidate came from {pendingSource === 'osm_nominatim' ? 'an OpenStreetMap lookup' : 'imported reference data'}. Confirming it applies the outline as an unverified reference; it will not restrict location pins. Upload an LGU-approved boundary file to mark it reviewed.</p>}

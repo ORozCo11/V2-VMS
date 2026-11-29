@@ -55,6 +55,23 @@ class SuperAdminController extends Controller
      */
     private const ACCOUNT_MODULES = ['Super Admin', 'Users', 'Dev Tools', 'Profile', 'Impersonation'];
 
+    /**
+     * A Super Admin registered to a city (users.city_id) manages only that city's barangays and accounts; one with no
+     * city manages every city. Enforced here, server-side, so a barangay from another city (e.g. a Cebu City barangay
+     * for a Mandaue Super Admin) cannot be reached by calling the API directly either.
+     */
+    private function myCityId(Request $request): ?int
+    {
+        return $request->user()->city_id ? (int) $request->user()->city_id : null;
+    }
+
+    private function abortUnlessInMyCity(Request $request, $cityId, string $subject): void
+    {
+        $mine = $this->myCityId($request);
+        abort_if($mine !== null && (int) $cityId !== $mine, 403,
+            "You can only manage barangays and accounts in {$request->user()->city?->name}; {$subject} is outside it.");
+    }
+
     private function log(Request $request, string $action, string $details): void
     {
         ActivityLog::create([
@@ -79,7 +96,10 @@ class SuperAdminController extends Controller
         // (each one needs its Administrator created by the Super Admin).
         $admins = User::havingRole('Admin')->where('is_active', true)->get(['id', 'name', 'email', 'barangay_id', 'must_change_password', 'temp_password_expires_at', 'last_login_at'])->groupBy('barangay_id');
 
+        $cityId = $this->myCityId($request);
+
         return Barangay::with(['city.province'])
+            ->when($cityId, fn ($query) => $query->where('city_id', $cityId))
             ->select(['id', 'name', 'psgc_code', 'city_id', 'boundary_status', 'boundary_source', 'boundary_verified_by', 'pending_boundary', 'pending_boundary_source', 'updated_at'])
             ->selectRaw('CASE WHEN boundary IS NULL THEN 0 ELSE 1 END AS boundary_present')
             ->withCount([
@@ -145,6 +165,7 @@ class SuperAdminController extends Controller
     public function refreshBarangayBoundary(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'barangay.refresh_boundary', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
 
         $barangay->load('city');
         app(BarangayGeography::class)->attachBoundary($barangay);
@@ -170,6 +191,7 @@ class SuperAdminController extends Controller
     public function uploadBoundaryCandidate(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'barangay.refresh_boundary', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
         $data = $request->validate([
             'geojson' => ['required', 'array'],
             'source' => ['required', 'string', 'max:200'],
@@ -217,6 +239,7 @@ class SuperAdminController extends Controller
     public function confirmBarangayBoundary(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'barangay.refresh_boundary', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
 
         abort_if($barangay->pending_boundary === null, 422, 'There is no candidate boundary waiting for review on this barangay.');
 
@@ -256,6 +279,7 @@ class SuperAdminController extends Controller
     public function discardPendingBoundary(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'barangay.refresh_boundary', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
 
         abort_if($barangay->pending_boundary === null, 422, 'There is no candidate boundary waiting for review on this barangay.');
 
@@ -513,6 +537,10 @@ class SuperAdminController extends Controller
         // deactivated or re-roled by mistake.
         $query = User::with(['barangay.city.province', 'roleRows']);
         $query->whereNot(fn ($q) => $q->havingRole('Impersonator'));
+        if ($cityId = $this->myCityId($request)) {
+            $query->where(fn ($q) => $q->whereHas('barangay', fn ($b) => $b->where('city_id', $cityId))
+                ->orWhere(fn ($q) => $q->whereNull('barangay_id')->where('city_id', $cityId)));
+        }
 
         if ($request->filled('q')) {
             // Escape LIKE wildcards so "%" and "_" match literally, same as activityLog().
@@ -552,6 +580,7 @@ class SuperAdminController extends Controller
     public function emailUser(Request $request, User $user)
     {
         $this->requireAbility($request, 'user.email_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $user->barangay?->city_id ?? $user->city_id, $user->name);
         $data = $request->validate([
             'subject' => ['required', 'string', 'max:150'],
             'message' => ['required', 'string', 'max:5000'],
@@ -570,6 +599,7 @@ class SuperAdminController extends Controller
     public function storeAdmin(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'user.create_admin_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
         $data = $this->adminData($request);
         abort_if(
             User::where('barangay_id', $barangay->id)->havingRole('Admin')->exists(),
@@ -588,6 +618,7 @@ class SuperAdminController extends Controller
     public function replaceAdmin(Request $request, Barangay $barangay)
     {
         $this->requireAbility($request, 'user.create_admin_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $barangay->city_id, "barangay {$barangay->name}");
         $data = $this->adminData($request);
         $current = User::where('barangay_id', $barangay->id)->havingRole('Admin')->where('is_active', true)->get();
         abort_if($current->isEmpty(), 422, "Barangay {$barangay->name} has no Admin to replace. Create the Admin instead.");
@@ -643,6 +674,7 @@ class SuperAdminController extends Controller
     public function changeEmail(Request $request, User $user)
     {
         $this->requireAbility($request, 'user.create_admin_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $user->barangay?->city_id ?? $user->city_id, $user->name);
         abort_if($user->id === $request->user()->id, 422, 'Use Change Password for your own account.');
         abort_if($user->hasRole('Super Admin') || $user->hasRole('Impersonator'), 422, 'This account\'s email cannot be changed here.');
         abort_unless($user->must_change_password, 422, 'This person has already signed in, so their email cannot be changed here.');
@@ -672,6 +704,7 @@ class SuperAdminController extends Controller
     public function resendCredentials(Request $request, User $user)
     {
         $this->requireAbility($request, 'user.create_admin_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $user->barangay?->city_id ?? $user->city_id, $user->name);
         abort_if($user->id === $request->user()->id, 422, 'Use Change Password for your own account.');
 
         $plain = $this->issueTemporaryPassword($user);
@@ -694,6 +727,7 @@ class SuperAdminController extends Controller
     public function deactivateUser(Request $request, User $user)
     {
         $this->requireAbility($request, 'user.deactivate_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $user->barangay?->city_id ?? $user->city_id, $user->name);
         abort_if($user->id === $request->user()->id, 422, 'You cannot deactivate your own account.');
         $this->abortIfLastActiveAdmin($user, 'deactivating them');
         $this->abortIfHasOpenWork($user, 'deactivating them');
@@ -712,6 +746,7 @@ class SuperAdminController extends Controller
     public function updateUserRole(Request $request, User $user)
     {
         $this->requireAbility($request, 'user.change_role_platform', 'Only a Super Admin can perform this action.');
+        $this->abortUnlessInMyCity($request, $user->barangay?->city_id ?? $user->city_id, $user->name);
         abort_if($user->id === $request->user()->id, 422, 'You cannot change your own role.');
         abort_if($user->hasRole('Super Admin'), 422, 'Super Admin roles cannot be changed through this endpoint.');
         abort_if($user->hasRole('Impersonator'), 422, 'The dedicated impersonation account cannot be converted to a barangay staff account.');

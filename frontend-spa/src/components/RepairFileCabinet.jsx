@@ -60,7 +60,7 @@ export default function RepairFileCabinet({ files, savedFiles = [], onChange, on
         <Icon name="archive" size={30} /><span>Drag files here</span><small>or click to browse</small>
       </button>
       <input ref={input} type="file" multiple accept={ACCEPT} className="lr-file-input" onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
-      <p className="lr-hint">Repair evidence · up to 10 files, 8 MB each. Files upload when you submit the repair log.</p>
+      <p className="lr-hint">Repair evidence · JPG, PNG, PDF, DOC or DOCX · up to 10 files, 8 MB each. Files upload when you submit the repair log.</p>
       {renaming && createPortal(
         <div className="confirm-overlay" onClick={() => setRenaming(null)}>
           <div className="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="rename-file-title" onClick={(e) => e.stopPropagation()}>

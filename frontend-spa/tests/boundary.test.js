@@ -40,9 +40,10 @@ test('reference labels stay on the largest island', () => {
   assert.equal(isPointWithinBoundaryPolygons({ lat, lng }, [polygons[1]]), true);
 });
 
-test('unreviewed outlines do not reject legitimate coordinates outside the reference', () => {
+test('a pin must be inside the outline whether or not it has been reviewed', () => {
   const polygons = geoJsonToPolygons({ type: 'Polygon', coordinates: [square(0, 10)] });
-  assert.equal(isLocationPointAllowed({ lat: 20, lng: 20 }, polygons, false), true);
+  assert.equal(isLocationPointAllowed({ lat: 20, lng: 20 }, polygons, false), false);
+  assert.equal(isLocationPointAllowed({ lat: 5, lng: 5 }, polygons, false), true);
   assert.equal(isLocationPointAllowed({ lat: 20, lng: 20 }, polygons, true), false);
   assert.equal(isLocationPointAllowed({ lat: NaN, lng: 20 }, polygons, false), false);
   assert.equal(isLocationPointAllowed({ lat: 95, lng: 20 }, polygons, false), false);

@@ -3,8 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\ActivityLog;
+use App\Models\CannibalizationPart;
 use App\Models\CannibalizationRecord;
-use App\Models\MaintenanceTicket;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleCategory;
@@ -15,10 +15,9 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\TestCase;
 
 /**
- * Cannibalization is a direct log with no approval step and no inventory: an authorized user
- * records which part came off which vehicle (active or retired), how many, and the repair ticket it
- * went into. For an active donor the person says whether it can still respond without the part;
- * only a part it cannot respond without holds the vehicle back from being ready.
+ * Older direct cannibalization records (cannibalization_records / _parts) are no longer created
+ * through the API (parts are logged on repair tickets), but existing rows still count toward a
+ * donor's readiness and can be marked put back or corrected.
  */
 class CannibalizationRecordTest extends TestCase
 {
@@ -29,7 +28,6 @@ class CannibalizationRecordTest extends TestCase
     private User $admin;
     private User $custodian;
     private User $mechanic;
-    private int $ticketId;
 
     protected function setUp(): void
     {
@@ -44,28 +42,23 @@ class CannibalizationRecordTest extends TestCase
         ]);
         $this->donor = $make('Old Pumper', 'OLD 1001');
         $this->repaired = $make('Active Pumper', 'ACT 2002');
-
-        // An open (Active) repair ticket on the vehicle that receives the parts.
-        Sanctum::actingAs($this->custodian, ['*']);
-        $this->ticketId = $this->postJson('/api/tickets/propose', [
-            'vehicle_id' => $this->repaired->vehicle_id, 'ticket_description' => 'Radiator leak', 'priority' => 'High',
-            'entry_mode' => 'in_house', 'sub_issues' => [['title' => 'Radiator']],
-        ])->assertCreated()->json('ticket_id');
-        Sanctum::actingAs($this->admin, ['*']);
-        $this->putJson("/api/tickets/{$this->ticketId}/approve", ['assigned_mechanic_id' => $this->mechanic->id])->assertOk();
     }
 
-    private function payload(array $over = []): array
+    /** An existing record, as the removed POST /cannibalizations used to write it. */
+    private function logPart(string $name, bool $blocks, string $donorType = 'active', ?User $by = null): CannibalizationPart
     {
-        return array_merge([
-            'donor_type' => 'active',
-            'source_vehicle_id' => $this->donor->vehicle_id,
-            'ticket_id' => $this->ticketId,
-            'parts' => [
-                ['part_name' => 'Radiator', 'quantity' => 1, 'blocks_readiness' => true],
-                ['part_name' => 'Side mirror', 'quantity' => 2, 'blocks_readiness' => false],
-            ],
-        ], $over);
+        $record = CannibalizationRecord::create([
+            'record_number' => 'CAN-' . str_pad((string) (CannibalizationRecord::count() + 1), 4, '0', STR_PAD_LEFT),
+            'source_vehicle_id' => $this->donor->vehicle_id, 'donor_type' => $donorType,
+            'destination_type' => 'vehicle', 'destination_vehicle_id' => $this->repaired->vehicle_id,
+            'reason' => 'Used on a repair.', 'source_reason' => 'Taken for a repair.', 'performed_by_name' => ($by ?? $this->mechanic)->name,
+'recorded_by' => ($by ?? $this->mechanic)->id, 'removed_at' => now(),
+        ]);
+
+        return CannibalizationPart::create([
+            'cannibalization_id' => $record->cannibalization_id, 'part_name' => $name, 'quantity' => 1,
+            'blocks_readiness' => $donorType === 'retired' ? false : $blocks, 'unit' => 'pc',
+        ]);
     }
 
     private function vehicleRow(Vehicle $vehicle): array
@@ -74,41 +67,19 @@ class CannibalizationRecordTest extends TestCase
     }
 
     #[Test]
-    public function an_authorized_user_logs_parts_directly_with_no_approval_step(): void
-    {
-        Sanctum::actingAs($this->mechanic, ['*']);
-
-        $res = $this->postJson('/api/cannibalizations', $this->payload())->assertCreated();
-        $res->assertJsonPath('record_number', 'CAN-0001')->assertJsonPath('donor_type', 'active')->assertJsonCount(2, 'parts');
-        $this->assertSame($this->mechanic->id, $res->json('recorded_by.id'), 'the recorder is the signed-in user');
-        $this->assertArrayNotHasKey('status', $res->json(), 'there is no lifecycle/approval status');
-
-        $record = CannibalizationRecord::with('parts')->first();
-        $this->assertSame($this->ticketId, (int) $record->ticket_id);
-        $this->assertSame($this->repaired->vehicle_id, (int) $record->destination_vehicle_id);
-        $this->assertSame([1, 2], $record->parts->pluck('quantity')->all());
-        $this->assertSame([true, false], $record->parts->pluck('blocks_readiness')->all());
-        // Readiness comes from the missing parts only; the donor's condition is not changed.
-        $this->assertSame('Good', $this->donor->fresh()->condition);
-    }
-
-    #[Test]
-    public function the_record_appears_in_both_vehicles_history_and_the_activity_log(): void
+    public function the_direct_record_endpoints_are_gone(): void
     {
         Sanctum::actingAs($this->admin, ['*']);
-        $id = $this->postJson('/api/cannibalizations', $this->payload())->assertCreated()->json('cannibalization_id');
-
-        $this->assertDatabaseHas('vehicle_histories', ['vehicle_id' => $this->donor->vehicle_id, 'activity_type' => 'Parts Removed', 'related_record_id' => (string) $id]);
-        $this->assertDatabaseHas('vehicle_histories', ['vehicle_id' => $this->repaired->vehicle_id, 'activity_type' => 'Parts Received', 'related_record_id' => (string) $id]);
-        $this->assertTrue(ActivityLog::where('action', 'Cannibalization Recorded')->exists());
-        $this->assertStringContainsString('2 × Side mirror', VehicleHistory::where('vehicle_id', $this->donor->vehicle_id)->first()->description);
+        $this->getJson('/api/cannibalizations')->assertNotFound();
+        $this->getJson('/api/cannibalizations/1')->assertNotFound();
+        $this->postJson('/api/cannibalizations', [])->assertNotFound();
     }
 
     #[Test]
     public function only_a_part_the_vehicle_cannot_respond_without_makes_it_not_ready(): void
     {
         Sanctum::actingAs($this->custodian, ['*']);
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Side mirror', 'quantity' => 2, 'blocks_readiness' => false]]]))->assertCreated();
+        $this->logPart('Side mirror', false);
 
         // A minor part: still able to confirm readiness, and the reason does not name it.
         $row = $this->vehicleRow($this->donor);
@@ -116,12 +87,11 @@ class CannibalizationRecordTest extends TestCase
         $this->assertEmpty($row['missing_parts']);
         $this->assertStringNotContainsString('Missing part', (string) $row['not_ready_reason']);
         $this->assertNull($row['readiness_block_reason']);
-        // the confirm screen gets the same list as a note
         $this->getJson("/api/vehicles/{$this->donor->vehicle_id}/readiness")->assertOk()->assertJsonPath('minor_missing_parts', ['Side mirror']);
         $this->postJson("/api/vehicles/{$this->donor->vehicle_id}/readiness-check", ['confirmed' => true, 'all_passed' => true])->assertSuccessful();
 
         // A part it cannot respond without: Not Ready, and readiness cannot be confirmed.
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Transmission', 'quantity' => 1, 'blocks_readiness' => true]]]))->assertCreated();
+        $this->logPart('Transmission', true);
         $row = $this->vehicleRow($this->donor);
         $this->assertSame('not_ready', $row['readiness_state']);
         $this->assertSame('Missing part: Transmission', $row['not_ready_reason']);
@@ -130,73 +100,40 @@ class CannibalizationRecordTest extends TestCase
     }
 
     #[Test]
-    public function the_same_part_cannot_be_logged_again_until_it_is_put_back(): void
+    public function a_part_put_back_no_longer_counts_as_missing(): void
     {
         Sanctum::actingAs($this->custodian, ['*']);
-        $partId = $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Transmission', 'quantity' => 1]]]))
-            ->assertCreated()->json('parts.0.part_id');
+        $part = $this->logPart('Transmission', true);
+        $this->assertTrue(CannibalizationPart::stillMissing((int) $this->donor->vehicle_id, ' transmission '));
 
-        // any capitalisation or spacing is the same part
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => '  transmission ', 'quantity' => 1]]]))
-            ->assertUnprocessable()->assertJsonFragment(['message' => 'transmission is already logged as removed from Old Pumper and has not been put back.']);
-        // the same part twice in one request
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Hose', 'quantity' => 1], ['part_name' => 'HOSE', 'quantity' => 1]]]))
-            ->assertUnprocessable();
-        $this->assertSame(1, CannibalizationRecord::count());
-
-        $this->putJson("/api/cannibalization-parts/{$partId}/restore")->assertOk();
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Transmission', 'quantity' => 1]]]))->assertCreated();
+        $this->putJson("/api/cannibalization-parts/{$part->part_id}/restore")->assertOk();
+        $this->putJson("/api/cannibalization-parts/{$part->part_id}/restore")->assertUnprocessable();
+        $this->assertFalse(CannibalizationPart::stillMissing((int) $this->donor->vehicle_id, 'Transmission'));
+        $this->assertDatabaseHas('vehicle_histories', ['vehicle_id' => $this->donor->vehicle_id, 'activity_type' => 'Part Restored']);
+        $this->assertTrue(ActivityLog::where('action', 'Part Restored')->exists());
+        $this->assertNotSame('not_ready', $this->vehicleRow($this->donor)['readiness_state']);
     }
 
     #[Test]
-    public function donor_type_must_match_the_vehicle_and_a_retired_donor_never_holds_anything_up(): void
+    public function a_retired_donor_part_has_nothing_to_put_back_or_correct(): void
     {
         Sanctum::actingAs($this->custodian, ['*']);
-        // an in-service vehicle cannot be logged as retired, and a retired one not as active
-        $this->postJson('/api/cannibalizations', $this->payload(['donor_type' => 'retired']))->assertUnprocessable();
         $this->donor->update(['status' => 'Decommissioned']);
-        $this->postJson('/api/cannibalizations', $this->payload())->assertUnprocessable();
+        $part = $this->logPart('Radiator', true, 'retired');
 
-        $res = $this->postJson('/api/cannibalizations', $this->payload(['donor_type' => 'retired', 'parts' => [['part_name' => 'Radiator', 'quantity' => 1, 'blocks_readiness' => true]]]))->assertCreated();
-        $res->assertJsonPath('donor_type', 'retired')->assertJsonPath('parts.0.blocks_readiness', false);
-
-        // nothing to put back on a retired vehicle, and nothing to correct
-        $partId = $res->json('parts.0.part_id');
-        $this->putJson("/api/cannibalization-parts/{$partId}/restore")->assertUnprocessable();
-        $this->putJson("/api/cannibalization-parts/{$partId}/readiness", ['blocks_readiness' => true])->assertUnprocessable();
+        $this->putJson("/api/cannibalization-parts/{$part->part_id}/restore")->assertUnprocessable();
+        $this->putJson("/api/cannibalization-parts/{$part->part_id}/readiness", ['blocks_readiness' => true])->assertUnprocessable();
         $row = $this->getJson("/api/vehicles/{$this->donor->vehicle_id}/missing-parts")->assertOk()->json();
         $this->assertFalse($row[0]['can_restore']);
     }
 
     #[Test]
-    public function the_ticket_is_required_and_must_be_open_and_the_donor_must_be_a_different_vehicle(): void
-    {
-        Sanctum::actingAs($this->admin, ['*']);
-
-        $this->postJson('/api/cannibalizations', collect($this->payload())->except('ticket_id')->all())->assertUnprocessable();
-        // the donor cannot be the vehicle being repaired
-        $this->postJson('/api/cannibalizations', $this->payload(['source_vehicle_id' => $this->repaired->vehicle_id]))->assertUnprocessable();
-        // no parts / bad quantities
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => []]))->assertUnprocessable();
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Hose', 'quantity' => 0]]]))->assertUnprocessable();
-        $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => '', 'quantity' => 1]]]))->assertUnprocessable();
-        // removed in the future
-        $this->postJson('/api/cannibalizations', $this->payload(['removed_at' => now()->addDay()->toDateTimeString()]))->assertUnprocessable();
-        // a closed ticket
-        MaintenanceTicket::whereKey($this->ticketId)->update(['status' => 'Closed']);
-        $this->postJson('/api/cannibalizations', $this->payload())->assertUnprocessable();
-
-        $this->assertSame(0, CannibalizationRecord::count());
-    }
-
-    #[Test]
     public function the_can_it_still_respond_answer_can_be_corrected_by_the_logger_custodian_or_admin(): void
     {
-        Sanctum::actingAs($this->mechanic, ['*']);
-        $partId = $this->postJson('/api/cannibalizations', $this->payload(['parts' => [['part_name' => 'Side mirror', 'quantity' => 1, 'blocks_readiness' => false]]]))
-            ->assertCreated()->json('parts.0.part_id');
+        $partId = $this->logPart('Side mirror', false, 'active', $this->mechanic)->part_id;
 
         // the mechanic who logged it may correct it
+        Sanctum::actingAs($this->mechanic, ['*']);
         $this->putJson("/api/cannibalization-parts/{$partId}/readiness", ['blocks_readiness' => true])->assertOk()->assertJsonPath('blocks_readiness', true);
         $this->assertSame('not_ready', $this->vehicleRow($this->donor)['readiness_state']);
 
@@ -216,23 +153,11 @@ class CannibalizationRecordTest extends TestCase
     }
 
     #[Test]
-    public function a_saved_record_has_no_edit_or_delete_and_a_forged_recorder_is_ignored(): void
-    {
-        Sanctum::actingAs($this->custodian, ['*']);
-        $res = $this->postJson('/api/cannibalizations', $this->payload(['recorded_by' => $this->admin->id]))->assertCreated();
-        $this->assertSame($this->custodian->id, $res->json('recorded_by.id'));
-        $id = $res->json('cannibalization_id');
-
-        $this->putJson("/api/cannibalizations/{$id}", ['reason' => 'x'])->assertStatus(405);
-        $this->deleteJson("/api/cannibalizations/{$id}")->assertStatus(405);
-        $this->assertSame(1, CannibalizationRecord::count());
-    }
-
-    #[Test]
     public function super_admin_is_blocked(): void
     {
+        $partId = $this->logPart('Hose', false)->part_id;
         Sanctum::actingAs(User::factory()->create(['role' => 'Super Admin']), ['*']);
-        $this->getJson('/api/cannibalizations')->assertForbidden();
-        $this->postJson('/api/cannibalizations', $this->payload())->assertForbidden();
+        $this->putJson("/api/cannibalization-parts/{$partId}/restore")->assertForbidden();
+        $this->putJson("/api/cannibalization-parts/{$partId}/readiness", ['blocks_readiness' => true])->assertForbidden();
     }
 }

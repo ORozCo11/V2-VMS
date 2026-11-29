@@ -52,8 +52,8 @@ export default function Privacy() {
         <PolicySection title="4. Data Storage and Security">
           Account and fleet records are stored in the system's configured database. Depending on
           the deployment, this may be hosted locally or by a cloud database provider. Uploaded
-          files are stored privately in configured Supabase storage or private local storage;
-          authorized screens issue short-lived download links. Access is restricted by role-based permissions — Admin, Custodian, and
+          files are stored privately on the system server's local storage and are never made
+          public; authorized screens issue short-lived download links. Access is restricted by role-based permissions — Admin, Custodian, and
           Maintenance Personnel accounts each have distinct levels of access to a barangay's own
           fleet data. Super Admin accounts instead have general oversight and cross-barangay
           administrative access (barangay and Admin account creation, concern reports, and user account

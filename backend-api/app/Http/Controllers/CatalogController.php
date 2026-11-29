@@ -238,27 +238,46 @@ class CatalogController extends Controller
         return response()->noContent();
     }
 
+    // The column is `months`; the JSON also carries it as `name` because the
+    // SPA's shared catalog picker reads and writes a `name` field.
+    private function recurrenceIntervalQuery()
+    {
+        return DB::table('recurrence_intervals')->select('id', 'months', DB::raw('months as name'));
+    }
+
+    // Accept `months`, or `name` from the shared catalog picker.
+    private function recurrenceMonthsInput(Request $request, ?int $ignoreId = null): int
+    {
+        $field = $request->has('months') ? 'months' : 'name';
+        $unique = \Illuminate\Validation\Rule::unique('recurrence_intervals', 'months');
+        $rules = ['required', 'integer', 'min:1', 'max:60'];
+        if ($ignoreId !== null) {
+            $rules[] = $unique->ignore($ignoreId);
+        }
+        return (int) $request->validate([$field => $rules])[$field];
+    }
+
     public function recurrenceIntervals()
     {
-        return DB::table('recurrence_intervals')->orderBy('name')->get();
+        return $this->recurrenceIntervalQuery()->orderBy('months')->get();
     }
 
     public function storeRecurrenceInterval(Request $request)
     {
         $this->requireAbility($request, 'catalog.create');
-        $data = $request->validate(['name' => ['required', 'integer', 'min:1', 'max:60']]);
-        DB::table('recurrence_intervals')->insertOrIgnore(['name' => (int) $data['name']]);
-        return response()->json(DB::table('recurrence_intervals')->where('name', $data['name'])->first(), 201);
+        $months = $this->recurrenceMonthsInput($request);
+        DB::table('recurrence_intervals')->insertOrIgnore(['months' => $months]);
+        return response()->json($this->recurrenceIntervalQuery()->where('months', $months)->first(), 201);
     }
 
     public function updateRecurrenceInterval(Request $request, int $interval)
     {
         $this->requireAbility($request, 'catalog.edit');
         abort_unless(DB::table('recurrence_intervals')->where('id', $interval)->exists(), 404);
-        $data = $request->validate(['name' => ['required', 'integer', 'min:1', 'max:60', \Illuminate\Validation\Rule::unique('recurrence_intervals', 'name')->ignore($interval)]]);
+        $months = $this->recurrenceMonthsInput($request, $interval);
         // Catalog presets do not change the recurrence of existing schedules.
-        DB::table('recurrence_intervals')->where('id', $interval)->update(['name' => (int) $data['name']]);
-        return DB::table('recurrence_intervals')->where('id', $interval)->first();
+        DB::table('recurrence_intervals')->where('id', $interval)->update(['months' => $months]);
+        return $this->recurrenceIntervalQuery()->where('id', $interval)->first();
     }
 
     public function destroyRecurrenceInterval(Request $request, int $interval)

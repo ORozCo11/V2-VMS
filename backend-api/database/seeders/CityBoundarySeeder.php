@@ -27,7 +27,7 @@ class CityBoundarySeeder extends Seeder
 
         $updated = 0;
         foreach ($entries as $entry) {
-            if (!$entry['geometry'] || $entry['code'] !== MunicipalityScopeSeeder::CITY_CODE) {
+            if (!$entry['geometry'] || !in_array($entry['code'], MunicipalityScopeSeeder::CITY_CODES, true)) {
                 continue;
             }
 

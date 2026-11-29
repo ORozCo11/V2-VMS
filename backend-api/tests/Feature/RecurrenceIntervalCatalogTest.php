@@ -19,7 +19,10 @@ class RecurrenceIntervalCatalogTest extends TestCase
         $id = $created->json('id');
         $this->postJson('/api/recurrence-intervals', ['name' => '4'])->assertCreated()->assertJsonPath('id', $id);
         $this->putJson("/api/recurrence-intervals/{$id}", ['name' => '5'])->assertOk()->assertJsonPath('name', 5);
-        $this->getJson('/api/recurrence-intervals')->assertJsonFragment(['id' => $id, 'name' => 5]);
+        $this->getJson('/api/recurrence-intervals')->assertJsonFragment(['id' => $id, 'months' => 5, 'name' => 5]);
+        $this->assertDatabaseHas('recurrence_intervals', ['id' => $id, 'months' => 5]);
+        $this->putJson("/api/recurrence-intervals/{$id}", ['months' => 7])->assertOk()->assertJsonPath('months', 7);
+        $this->putJson("/api/recurrence-intervals/{$id}", ['name' => '5'])->assertOk();
         $this->putJson("/api/recurrence-intervals/{$id}", ['name' => '3'])->assertUnprocessable();
         $this->deleteJson("/api/recurrence-intervals/{$id}")->assertNoContent();
         $this->assertDatabaseMissing('recurrence_intervals', ['id' => $id]);

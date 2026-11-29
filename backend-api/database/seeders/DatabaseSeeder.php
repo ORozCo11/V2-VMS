@@ -18,7 +18,7 @@ class DatabaseSeeder extends Seeder
             CityBoundarySeeder::class,
             PhilippineBarangaySeeder::class,
             BarangayBoundarySeeder::class,
-            // One municipality only (Cebu City): drops every other province, city and barangay.
+            // Served cities only (Cebu City, Mandaue City): drops every other province, city and barangay.
             MunicipalityScopeSeeder::class,
             FleetReferenceSeeder::class,
             SampleFleetSeeder::class,

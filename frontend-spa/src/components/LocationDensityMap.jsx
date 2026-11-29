@@ -186,8 +186,7 @@ async function captureMapToPng(mapEl) {
     // so the export is a clean map snapshot.
     filter: (node) => !(node.classList && (
       node.classList.contains('leaflet-control-zoom')
-      || node.classList.contains('leaflet-control-attribution')
-      || node.classList.contains('location-density-basemap-toggle')
+      || node.classList.contains('leaflet-control-attribution')
     )),
   });
 

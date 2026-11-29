@@ -5,6 +5,7 @@ namespace Database\Seeders;
 use App\Models\Barangay;
 use App\Models\MaintenanceTicket;
 use App\Models\Notification;
+use App\Models\SalvagePart;
 use App\Models\TicketSubIssue;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -70,7 +71,7 @@ class SampleFleetSeeder extends Seeder
             $mechanic3 = $staff['maintenance3@barangay.gov'];
 
             $this->clearDemoWork($existing->modelKeys(), $barangay->id);
-            $keep = ['AMB-1101', 'INEM-112', 'FDR-303', 'BFP-5501', 'FDT-2801'];
+            $keep = ['AMB-1101', 'INEM-112', 'FDR-303', 'BFP-5501', 'FDT-2801', 'FDT-0704'];
             Vehicle::withoutGlobalScopes()->whereIn('vehicle_id', $existing->modelKeys())->whereNotIn('plate_number', $keep)->delete();
 
             $vehicles = [];
@@ -95,6 +96,39 @@ class SampleFleetSeeder extends Seeder
                 ]);
                 $vehicles[$plate] = $vehicle;
                 $this->history($vehicle, 'Vehicle Added', 'Sample vehicle registered for the five-vehicle demo.', 'vehicles', $vehicle->vehicle_id, $admin);
+            }
+
+            // A retired unit kept only as a parts donor, with its salvage inventory already listed,
+            // so the donor-only / salvage flow can be demonstrated here.
+            $retired = Vehicle::withoutGlobalScopes()->updateOrCreate(['plate_number' => 'FDT-0704'], [
+                'barangay_id' => $barangay->id, 'vehicle_name' => self::LEGACY_FLEET['FDT-0704'],
+                'category_id' => VehicleCategory::where('category_name', 'Fire Truck')->value('category_id'),
+                'brand' => 'Magirus', 'model' => 'DLK 23-12', 'year_model' => 2005, 'capacity' => '800 L',
+                'vehicle_color' => 'Red', 'fuel_type' => 'Diesel', 'current_location' => 'Pahina Brgy Hall',
+                'photo_url' => rtrim(config('app.url'), '/').'/mockups/vehicles/firetruck-06-aerial-ladder.jpg',
+                'status' => 'Decommissioned', 'condition' => 'Needs Repair', 'criticality' => 'Critical',
+                'remarks' => 'Sample fleet: reset by SampleFleetSeeder.', 'custom_values' => null,
+                'estimated_return_date' => null, 'archived_at' => null, 'archived_by' => null,
+                'decommissioned_at' => now()->subDays(14), 'decommissioned_by' => $admin->id,
+                'decommission_reason' => 'Beyond economical repair after flood damage; kept as a parts donor.',
+                'decommission_status' => null, 'decommission_proposal_reason' => null, 'decommission_proposed_by' => null,
+                'decommission_proposed_by_name' => null, 'decommission_proposed_at' => null,
+                'decommission_decline_reason' => null, 'decommission_declined_at' => null,
+                'salvage_completed_at' => now()->subDays(12), 'salvage_completed_by' => $mechanic->id,
+            ]);
+            $this->history($retired, 'Vehicle Added', 'Sample vehicle registered for the demo.', 'vehicles', $retired->vehicle_id, $admin);
+            $this->history($retired, 'Vehicle Decommissioned', 'Retired from the fleet; kept as a parts donor.', 'vehicles', $retired->vehicle_id, $admin);
+            foreach ([
+                ['Fire pump', 'Pump', 'Good', 1, 'Pahina Brgy Hall stockroom'],
+                ['Emergency lightbar', 'Electrical', 'Good', 1, 'Pahina Brgy Hall stockroom'],
+                ['Ladder hydraulic cylinder', 'Hydraulics', 'Needs refurbishing', 2, 'Pahina Gymnasium storage'],
+                ['Front tire 11R22.5', 'Tires', 'Usable', 4, 'Pahina Gymnasium storage'],
+            ] as [$part, $category, $condition, $quantity, $where]) {
+                SalvagePart::withoutGlobalScopes()->create([
+                    'barangay_id' => $barangay->id, 'vehicle_id' => $retired->vehicle_id, 'part_name' => $part,
+                    'category' => $category, 'part_condition' => $condition, 'quantity' => $quantity, 'quantity_available' => $quantity,
+                    'storage_location' => $where, 'notes' => 'Sample salvage part; resets each seed run.', 'logged_by' => $mechanic->id,
+                ]);
             }
 
             $active = $this->ticket($vehicles['BFP-5501'], $custodian, 'Active', 'Water pump pressure drops during testing', 'High');
@@ -150,7 +184,7 @@ class SampleFleetSeeder extends Seeder
                 }
             }
         });
-        $this->command?->info('Sample fleet reset: 2 fire trucks, 3 ambulances, 3 ongoing tickets, 4 schedules and 6 staff profiles.');
+        $this->command?->info('Sample fleet reset: 2 fire trucks, 3 ambulances, 1 retired fire truck with 4 salvage parts, 3 ongoing tickets, 4 schedules and 6 staff profiles.');
     }
 
     private function clearDemoWork(array $vehicleIds, int $barangayId): void
@@ -173,12 +207,20 @@ class SampleFleetSeeder extends Seeder
                 : $query->whereNotIn('vehicle_id', $vehicleIds)->exists();
             if ($outside) throw new RuntimeException('A sample vehicle is a donor for non-demo work; nothing was reset.');
         }
+        $salvage = DB::table('salvage_parts')->whereIn('vehicle_id', $vehicleIds)->pluck('salvage_part_id')->all();
+        $usedElsewhere = DB::table('ticket_sub_issue_donor_parts')
+            ->join('ticket_sub_issues', 'ticket_sub_issues.sub_issue_id', '=', 'ticket_sub_issue_donor_parts.sub_issue_id')
+            ->whereNotIn('ticket_sub_issues.ticket_id', $tickets)
+            ->where(fn ($q) => $q->whereIn('ticket_sub_issue_donor_parts.donor_vehicle_id', $vehicleIds)->orWhereIn('ticket_sub_issue_donor_parts.salvage_part_id', $salvage))
+            ->exists();
+        if ($usedElsewhere) throw new RuntimeException('A sample vehicle gave parts to non-demo work; nothing was reset.');
 
         DB::table('notifications')->whereIn('vehicle_id', $vehicleIds)->orWhereIn('ticket_id', $tickets)
             ->orWhereIn('issue_report_id', $issues)->orWhereIn('schedule_id', $schedules)->delete();
         $modules = [
             'Maintenance Tickets' => $tickets, 'Vehicle Issue Reports' => $issues,
             'Vehicle Maintenance Schedule' => $schedules, 'Cannibalization' => $transfers->pluck('cannibalization_id')->all(),
+            'Salvage Inventory' => $salvage,
             'Vehicle Management' => $vehicleIds,
         ];
         foreach ([
@@ -193,6 +235,7 @@ class SampleFleetSeeder extends Seeder
             DB::table('activity_logs')->where('barangay_id', $barangayId)->where('module', $module)->whereIn('affected_record_id', $ids)->delete();
         }
         DB::table('cannibalization_records')->whereIn('cannibalization_id', $transfers->pluck('cannibalization_id'))->delete();
+        DB::table('salvage_parts')->whereIn('salvage_part_id', $salvage)->delete();
         foreach (['vehicle_maintenance_schedules', 'vehicle_maintenance_records', 'ticket_archive_logs', 'maintenance_tickets', 'vehicle_issue_reports', 'vehicle_condition_checks', 'vehicle_readiness_checks', 'vehicle_histories', 'vehicle_locations', 'vehicle_documents'] as $table) {
             DB::table($table)->whereIn('vehicle_id', $vehicleIds)->delete();
         }

@@ -6,6 +6,7 @@ use App\Models\Barangay;
 use App\Models\City;
 use App\Models\MaintenanceTicket;
 use App\Models\Province;
+use App\Models\SalvagePart;
 use App\Models\User;
 use App\Models\Vehicle;
 use App\Models\VehicleCategory;
@@ -64,7 +65,14 @@ class SampleFleetSeederTest extends TestCase
 
         $this->seed(SampleFleetSeeder::class);
         $this->assertSame($ids, Vehicle::whereIn('vehicle_id', $ids)->orderBy('vehicle_id')->pluck('vehicle_id')->all());
-        $this->assertDatabaseCount('vehicles', 7);
+        $this->assertDatabaseCount('vehicles', 8);
+        // one retired donor with its salvage inventory, not duplicated by the second run
+        $retired = Vehicle::where('plate_number', 'FDT-0704')->firstOrFail();
+        $this->assertSame('Decommissioned', $retired->status);
+        $this->assertSame($this->barangay->id, $retired->barangay_id);
+        $this->assertNotNull($retired->decommissioned_at);
+        $this->assertDatabaseCount('salvage_parts', 4);
+        $this->assertSame(4, SalvagePart::where('vehicle_id', $retired->vehicle_id)->where('barangay_id', $this->barangay->id)->count());
         $this->assertDatabaseCount('maintenance_tickets', 3);
         $this->assertDatabaseCount('ticket_sub_issues', 4);
         $this->assertDatabaseCount('vehicle_maintenance_schedules', 4);

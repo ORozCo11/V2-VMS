@@ -1097,7 +1097,7 @@ class TicketController extends Controller
 
         abort_unless($ticket->status === 'For Verification', 422, "Verification can only be submitted when the ticket is For Verification. Current: {$ticket->status}.");
 
-        // The verdict is explicit; approval requires the Custodian's test attestation.
+        // The verdict is explicit; approval requires the Custodian to confirm they verified the mechanic-tested work.
         $data = $request->validate([
             'verification_verdict'     => ['required', Rule::in(['Approved', 'Rejected'])],
             'verification_notes'       => ['nullable', 'string', 'max:5000'],
@@ -1115,7 +1115,7 @@ class TicketController extends Controller
         $failedChecks = collect($functionalTest ?? [])->reject(fn ($i) => $i['passed'])->pluck('item');
 
         if ($approved) {
-            abort_unless($request->boolean('test_attested'), 422, 'Confirm that you personally tested the vehicle and the repairs passed.');
+            abort_unless($request->boolean('test_attested'), 422, 'Confirm that you have verified the work: the Maintenance Personnel tested the vehicle and the repairs passed.');
             abort_if(!empty($data['failed_sub_issue_ids']), 422, 'Failed work items must be returned for repair.');
             // A submitted failed check can never be approved.
             abort_if(

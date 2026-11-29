@@ -13,7 +13,7 @@ Reviewed against the working tree on `dev-paul` (after `20449a7`). Several of th
 
 ### Platform and data
 
-- **Database is MySQL 8** (`barangay_vms_db`), not SQLite. 47 tables, 74 foreign keys, 121 migrations. Files (vehicle photos, repair evidence, documents, registration ID/photo) stay in private **Supabase Storage**. Automated tests still run on an in-memory SQLite database.
+- **Database is MySQL 8** (`barangay_vms_db`), not SQLite. 47 tables, 74 foreign keys, 121 migrations. Files (vehicle photos, repair evidence, documents, registration ID/photo) are kept on the server's private local disk (`storage/app/private`) and served through short-lived signed links. Automated tests still run on an in-memory SQLite database.
 - **One role per account.** The `users.roles` JSON column and `users.barangay_name` are gone. A new `user_roles` table holds the account's role (the API refuses more than one row: `roles` accepts at most one value on create and update). Accounts that previously held two roles keep both rows until an Admin edits them; the edit form opens on the first role. `users.role` remains the primary role used for routing.
 - **Temporary password.** `users.must_change_password` (boolean). See "Account security" below.
 - **Multiple donor vehicles.** `ticket_sub_issue_donor_parts.donor_vehicle_id` (nullable FK to `vehicles`) records which donor each part came from. Existing parts were backfilled to their repair's original donor (`ticket_sub_issues.source_vehicle_id`, which is kept as the first donor).

@@ -29,7 +29,7 @@ The capabilities a panel should see working, with how to show each one and where
 | 17 | **Role dashboards** | Admin decisions queue, Custodian verification/readiness, Maintenance Personnel personal workload. | Dashboard |
 | 18 | **Notifications and email** | Trigger a ticket event (in-app notification) and a registration event (email through Gmail SMTP with the VMS header logo and footer). | Notifications; `AccountMail`; `.env` `MAIL_*` |
 | 19 | **Super Admin platform portal** | Barangay creation, registration codes, boundary review, pending approvals, concern reports with email replies, platform activity log, impersonation. Super Admin sees no fleet data. | Super Admin workspace; `RestrictSuperAdminScope` |
-| 20 | **Data and file storage** | MySQL `barangay_vms_db` (47 tables); private Supabase Storage with signed links for photos, documents and evidence. | Backend `.env`; `ManagedFile`; ERD in the defense folder |
+| 20 | **Data and file storage** | MySQL `barangay_vms_db` (47 tables); private local disk (`storage/app/private`) with short-lived signed links for photos, documents and evidence. | Backend `.env`; `ManagedFile`; ERD in the defense folder |
 
 Not in scope (do not claim them): dispatch, trips, Usage Log, direct Admin ticket creation, Admin verification of repairs, a self-service "forgot password" flow, and Maintenance Personnel issue reporting.
 

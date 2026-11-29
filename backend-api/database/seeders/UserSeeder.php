@@ -104,6 +104,26 @@ class UserSeeder extends Seeder
         ];
         $barangay = Barangay::find($paknaanId);
 
+        // City-scoped Super Admins: each manages only its own city's barangays and accounts (see SuperAdminController::abortUnlessInMyCity).
+        $citySuperAdmins = [
+            '072217000' => ['cebu.superadmin@barangay.gov', 'Cebu City Super Admin'],
+            '072230000' => ['mandaue.superadmin@barangay.gov', 'Mandaue Super Admin'],
+        ];
+        foreach ($citySuperAdmins as $cityCode => [$email, $name]) {
+            $cityId = \App\Models\City::where('code', $cityCode)->value('id');
+            if (!$cityId) continue;
+            User::updateOrCreate(['email' => $email], [
+                'name' => $name,
+                'password' => Hash::make('superadmin123'),
+                'role' => 'Super Admin',
+                'roles' => ['Super Admin'],
+                'barangay_id' => null,
+                'city_id' => $cityId,
+                'is_active' => true,
+                'approved_at' => now(),
+            ]);
+        }
+
         foreach ($users as $user) {
             User::updateOrCreate(
                 ['email' => $user['email']],

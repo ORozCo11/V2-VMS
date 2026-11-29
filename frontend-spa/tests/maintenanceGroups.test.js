@@ -68,6 +68,6 @@ test('completed repairs on the same vehicle remain separate with exclusive sourc
   ];
   const completed = completedMaintenanceRecords(records);
   assert.equal(completed.length, 3);
-  assert.deepEqual(completed.map(maintenanceSourceLabel), ['In-House Repair', 'Sent to External Shop', 'Maintenance Schedule']);
+  assert.deepEqual(completed.map(maintenanceSourceLabel), ['In-House Repair', 'Sent to External Shop', 'Scheduled Service']);
   assert.deepEqual(records.map((record) => record.maintenance_id), [1, 2, 3, 4]);
 });

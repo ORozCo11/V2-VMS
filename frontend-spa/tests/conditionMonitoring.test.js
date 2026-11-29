@@ -40,7 +40,8 @@ test('unlinked checks preserve their historical result when the vehicle has chan
 });
 
 test('a linked check falls back to its recorded outcome when the live condition is inconclusive', () => {
-  for (const vehicle of [undefined, null, {}, { condition: '' }, { condition: 'Needs Inspection' }]) {
+  // A vehicle flagged Needs Inspection by its ticket reads Needs Repair (see the test above), so it is not inconclusive.
+  for (const vehicle of [undefined, null, {}, { condition: '' }]) {
     for (const result of ['Good', 'Needs Repair']) {
       const row = { condition_result: result, resulting_ticket: { ticket_id: 12, status: 'Pending Approval' }, vehicle };
       const original = structuredClone(row);

@@ -51,7 +51,7 @@ Route::get('/barangays/registered', [BarangayController::class, 'registered']);
 Route::get('/barangays/{barangay}', [BarangayController::class, 'show']);
 
 // Support Center's "Report a Concern" form — no account required. Rate-limited
-// like /register to blunt scripted spam.
+// (10 per minute per IP, see AppServiceProvider) to blunt scripted spam.
 Route::post('/concern-reports', [ConcernReportController::class, 'store'])->middleware('throttle:concern-reports');
 
 /*
@@ -74,6 +74,9 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, \App\Http\Middlewa
         // needs the list (VMS-IMPROVEMENT-PLAN.md Phase B2).
         return array_merge($user->toArray(), [
             'barangay_name' => $user->barangay?->name,
+            // The city the account belongs to (a city-scoped Super Admin has a city but no barangay).
+            'city_name' => ($user->city ?? $user->barangay?->city)?->name,
+            'province_name' => ($user->city ?? $user->barangay?->city)?->province?->name,
             'abilities' => $user->getAbilities(),
             'is_impersonating' => $user->currentAccessToken()?->name === 'impersonation_token',
         ]);
@@ -328,11 +331,8 @@ Route::middleware(['auth:sanctum', EnsureUserIsActive::class, \App\Http\Middlewa
     Route::delete('/ticket-archives/{archive}', [TicketController::class, 'deleteArchive']);
     Route::put('/ticket-archives/{archive}/unarchive', [TicketController::class, 'unarchive']);
     Route::put('/ticket-archives/{archive}/restore', [TicketController::class, 'restoreArchive'])->withTrashed();
-    // Cannibalization: direct, final records of parts moved between vehicles
-    // (no approval step, and deliberately no update/delete routes).
-    Route::get('/cannibalizations', [CannibalizationController::class, 'index']);
-    Route::get('/cannibalizations/{id}', [CannibalizationController::class, 'show']);
-    Route::post('/cannibalizations', [CannibalizationController::class, 'store']);
+    // Parts taken off a donor vehicle: mark put back, or correct whether the
+    // donor can still respond without them. New parts are logged on tickets.
     Route::put('/cannibalization-parts/{part}/restore', [CannibalizationController::class, 'restorePart']);
     Route::put('/donor-parts/{part}/restore', [CannibalizationController::class, 'restoreDonorPart']);
     Route::put('/cannibalization-parts/{part}/readiness', [CannibalizationController::class, 'updatePartReadiness']);

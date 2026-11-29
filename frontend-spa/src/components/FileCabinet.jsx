@@ -12,7 +12,16 @@ function PendingFileLink({ file }) {
   return <a ref={linkRef} target="_blank" rel="noopener noreferrer">{file.name}</a>;
 }
 
-export default function FileCabinet({ files = [], existingFiles = [], onChange, onRemoveExisting, multiple = false, accept, required, name, title = 'Files' }) {
+// Readable list of the accepted types: ".jpg,.png,image/*" becomes "JPG, PNG, images".
+function typesLabel(accept) {
+  const names = (accept ?? '').split(',').map((rule) => rule.trim().toLowerCase()).filter(Boolean)
+    .map((rule) => (rule.startsWith('.') ? rule.slice(1).toUpperCase() : rule.endsWith('/*') ? `${rule.slice(0, -2)}s` : rule.split('/').pop().toUpperCase()))
+    .filter((label) => label !== 'JPEG');
+  return [...new Set(names)].join(', ');
+}
+
+// maxMb matches the server's limit for the field (10 MB unless the caller says otherwise).
+export default function FileCabinet({ files = [], existingFiles = [], onChange, onRemoveExisting, multiple = false, accept, required, name, title = 'Files', maxMb = 10 }) {
   const inputId = useId();
   const inputRef = useRef(null);
   const [selected, setSelected] = useState([]);
@@ -23,8 +32,10 @@ export default function FileCabinet({ files = [], existingFiles = [], onChange, 
   const addFiles = (incoming) => {
     const candidates = Array.from(incoming ?? []);
     const rules = (accept ?? '').split(',').map((rule) => rule.trim().toLowerCase()).filter(Boolean);
-    const accepted = candidates.filter((file) => !rules.length || rules.some((rule) => rule.startsWith('.') ? file.name.toLowerCase().endsWith(rule) : rule.endsWith('/*') ? file.type.startsWith(rule.slice(0, -1)) : file.type === rule));
-    if (accepted.length !== candidates.length) setError(`Choose files of these types: ${accept}.`);
+    const tooBig = candidates.filter((file) => file.size > maxMb * 1024 * 1024);
+    const accepted = candidates.filter((file) => !tooBig.includes(file)).filter((file) => !rules.length || rules.some((rule) => rule.startsWith('.') ? file.name.toLowerCase().endsWith(rule) : rule.endsWith('/*') ? file.type.startsWith(rule.slice(0, -1)) : file.type === rule));
+    if (tooBig.length) setError(`${tooBig.map((file) => file.name).join(', ')} is over the ${maxMb} MB limit.`);
+    else if (accepted.length !== candidates.length) setError(`Choose files of these types: ${typesLabel(accept)}.`);
     else if (!multiple && candidates.length > 1) setError('This field accepts one file. The first file was selected.');
     else setError('');
     if (!accepted.length) return;
@@ -62,6 +73,7 @@ export default function FileCabinet({ files = [], existingFiles = [], onChange, 
         <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M7 18H6a4 4 0 0 1-.8-7.9A7 7 0 0 1 18.5 8a5 5 0 0 1-.5 10h-1" /><path d="M12 21V10m-4 4 4-4 4 4" /></svg>
         <span>Drag {multiple ? 'files' : 'a file'} here</span>
         <small>or click to browse{!multiple && ' · One file'}</small>
+        <small className="file-cabinet-limits">{accept ? `${typesLabel(accept)} · ` : ''}up to {maxMb} MB{multiple ? ' each' : ''}</small>
       </button>
     </div>
     {error && <p className="file-cabinet-error" role="alert">{error}</p>}

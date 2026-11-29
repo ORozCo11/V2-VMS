@@ -3269,7 +3269,7 @@ class FleetController extends Controller
                 $this->notifyUser(
                     (int) $schedule->assigned_to,
                     'Maintenance Assigned to You',
-                    "You've been assigned {$schedule->maintenance_type} for {$vehicle->vehicle_name}, scheduled {$schedule->scheduled_date}.",
+                    "You've been assigned {$schedule->maintenance_type} for {$vehicle->vehicle_name}, scheduled " . \Illuminate\Support\Carbon::parse($schedule->scheduled_date)->format('M j, Y') . '.',
                     'schedule_assigned',
                     ['schedule_id' => $schedule->schedule_id]
                 );
@@ -3454,7 +3454,7 @@ class FleetController extends Controller
             $this->notifyUser(
                 (int) $data['assigned_to'],
                 'Maintenance Assigned to You',
-                "You've been assigned {$schedule->maintenance_type} for {$schedule->vehicle->vehicle_name}, scheduled {$schedule->scheduled_date}.",
+                "You've been assigned {$schedule->maintenance_type} for {$schedule->vehicle->vehicle_name}, scheduled " . \Illuminate\Support\Carbon::parse($schedule->scheduled_date)->format('M j, Y') . '.',
                 'schedule_assigned',
                 ['schedule_id' => $schedule->schedule_id]
             );
@@ -3522,7 +3522,7 @@ class FleetController extends Controller
             $this->notifyUser(
                 $newAssignee->id,
                 'Maintenance Assigned to You',
-                "You've been assigned {$schedule->maintenance_type} for {$vehicleName}, scheduled {$schedule->scheduled_date}.",
+                "You've been assigned {$schedule->maintenance_type} for {$vehicleName}, scheduled " . \Illuminate\Support\Carbon::parse($schedule->scheduled_date)->format('M j, Y') . '.',
                 'schedule_assigned',
                 ['schedule_id' => $schedule->schedule_id]
             );
@@ -3656,7 +3656,7 @@ class FleetController extends Controller
             $this->notifyUser(
                 (int) $schedule->assigned_to,
                 'Maintenance Schedule Restored',
-                "A cancelled {$schedule->maintenance_type} for {$schedule->vehicle->vehicle_name} ({$schedule->scheduled_date}) was restored and is assigned to you.",
+                "A cancelled {$schedule->maintenance_type} for {$schedule->vehicle->vehicle_name} (" . \Illuminate\Support\Carbon::parse($schedule->scheduled_date)->format('M j, Y') . ') was restored and is assigned to you.',
                 'schedule_restored',
                 ['schedule_id' => $schedule->schedule_id]
             );
